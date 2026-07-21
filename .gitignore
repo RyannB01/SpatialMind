@@ -1,0 +1,39 @@
+# Secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# JavaScript and Python dependencies/build output
+**/node_modules/
+frontend/.next/
+frontend/tsconfig.tsbuildinfo
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Private scans, generated 3D assets, reports, and local databases
+backend/uploads/
+backend/runs/
+backend/models/
+backend/backups/
+backend/.ultralytics/
+database/*.db
+database/*.sqlite*
+tmp/
+
+# Large local tools and downloaded model weights
+tools/colmap/
+tools/colmap-cuda/
+tools/*.zip
+tools/*.exe
+tools/*.tar.gz
+yolo11n.pt
+
+# Editor and operating-system files
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store
