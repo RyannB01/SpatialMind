@@ -291,6 +291,16 @@ SpatialMind/
   tools/            COLMAP distributions and supporting tools
 ```
 
+## How Codex & GPT-5.6 were used
+
+This project was developed using Codex powered by GPT-5.6 Terra as an AI software engineering partner throughout the entire development process. Rather than using AI only for code generation, I relied on Codex to accelerate the full software development lifecycle—from planning and architecture to implementation, debugging, testing, and refinement.
+
+GPT-5.6 Terra was used within Codex to break down the project into manageable development tasks, generate project scaffolding, implement core modules, integrate different components, and rapidly prototype new features. It also helped troubleshoot runtime errors, suggest optimizations, refactor code for maintainability, and identify edge cases that improved the robustness of the application.
+
+Beyond implementation, Codex assisted with architectural decisions, evaluating different approaches for real-time 3D reconstruction, reviewing code quality, generating documentation, and creating a structured development workflow. By iterating with GPT-5.6 Terra inside Codex, I was able to experiment with multiple implementation strategies, compare trade-offs, and converge on a cleaner, more scalable solution.
+
+The final application is the result of an AI-assisted engineering workflow where Codex, powered by GPT-5.6 Terra, accelerated development while I directed the product vision, validated design decisions, integrated components, tested functionality, and iteratively refined the system into a complete working solution.
+
 ## Documentation rule
 
 Whenever a feature, dependency, command, architecture choice, limitation, or user-visible behavior changes, update this README in the same change. Keep the present capabilities and limits factual; do not describe future work as complete.
