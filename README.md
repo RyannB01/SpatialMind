@@ -179,12 +179,33 @@ That helper requires the mission's source model to exist in the local SpatialMin
 
 ## Development and verification
 
+The library distinguishes defined structures from observed geometry and opens an
+available structure directly in the hazard lab. Scene-analysis errors distinguish
+missing analysis, access restrictions and service failures rather than assuming
+every unavailable result is a sparse scan.
+
 ```powershell
 .\backend\.venv\Scripts\python.exe -m compileall -q backend/app
 .\backend\.venv\Scripts\python.exe -m pytest tests -q
 cd frontend
 npm.cmd run build
 ```
+
+With the application running, check the local stack from the project root:
+
+```powershell
+.\backend\.venv\Scripts\python.exe tests/smoke_test.py --frontend
+```
+
+A fresh, empty library checks application services without claiming a model was
+validated. Add `--require-model` to require a completed scan, or `--model <id>` to
+check a particular saved model. `--include-chat` additionally requires persisted
+scene analysis and a configured chat provider. Fitted structures can have different
+capture metadata from raw photogrammetry observations.
+
+The [repository consistency audit](docs/repository-audit.md) records the review of
+older files. Unused placeholder folders and an orphaned Blender conversion helper
+were removed; reconstruction exports through the current backend pipeline.
 
 Tests cover geometric identity and provenance, recognition/estimation boundaries, numerical reference behavior, API workflows, visibility and robot planning. Passing these checks does not establish real-world reconstruction accuracy or disaster-response validity.
 

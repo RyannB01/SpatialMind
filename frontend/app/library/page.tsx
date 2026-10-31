@@ -11,6 +11,8 @@ type Scan = {
   representation?: string;
   scan_mode?: string;
   capture_status?: string;
+  has_structure?: boolean;
+  structural_model_id?: string;
   summary: string;
   quality?: { status: string; viewer_recommended: boolean; message: string };
 };
@@ -30,6 +32,10 @@ export default function LibraryPage() {
     setError("");
     try {
       const response = await fetch("/api/library");
+      if (response.status === 401) {
+        window.location.assign("/sign-in");
+        return;
+      }
       if (!response.ok) throw new Error();
       const data = await response.json();
       setScans(data.scans ?? []);
@@ -53,7 +59,7 @@ export default function LibraryPage() {
           <div>
             <p className="text-xs font-medium uppercase tracking-[.22em] text-mint">Desktop 3D library</p>
             <h1 className="mt-2 text-4xl font-semibold tracking-tight">Your room scans</h1>
-            <p className="mt-3 max-w-2xl leading-7 text-slate-300">Completed scans saved on this PC appear here. Strong scans open as full 3D models; weak captures show clear rescan guidance.</p>
+            <p className="mt-3 max-w-2xl leading-7 text-slate-300">Inspect generated room structures and saved observations. Captures without enough evidence show rescan guidance.</p>
           </div>
           <button type="button" onClick={() => void loadLibrary()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-3.5 py-2.5 text-sm text-slate-100 transition hover:border-mint/50 hover:bg-white/[.06] disabled:cursor-not-allowed disabled:opacity-50"><RefreshCw className={loading ? "animate-spin" : ""} size={16} />Refresh</button>
         </div>
@@ -65,7 +71,7 @@ export default function LibraryPage() {
         ) : scans.length ? (
           <div className="mt-10 grid gap-4 md:grid-cols-2">
             {scans.map((scan) => (
-              <Link href={`/?model=${encodeURIComponent(scan.id)}`} key={scan.id} className="glass group rounded-3xl p-6 transition duration-300 hover:-translate-y-0.5 hover:border-mint/45 hover:shadow-[0_20px_50px_rgba(31,22,17,.22)]">
+              <Link href={scan.capture_status !== "needs-rescan" && (scan.structural_model_id || scan.has_structure) ? `/lab/${encodeURIComponent(scan.structural_model_id || scan.id)}` : `/?model=${encodeURIComponent(scan.id)}`} key={scan.id} className="glass group rounded-3xl p-6 transition duration-300 hover:-translate-y-0.5 hover:border-mint/45 hover:shadow-[0_20px_50px_rgba(31,22,17,.22)]">
                 <div className="flex items-start justify-between gap-4"><div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-lavender/15 text-lavender"><ScanLine size={21} /></div><QualityBadge scan={scan} /></div>
                 <h2 className="mt-6 break-all font-mono text-sm text-white">{scan.id}</h2>
                 <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400"><span className="flex items-center gap-1.5"><Clock3 size={13} />{formatCreatedAt(scan.created_at)}</span>{scan.scan_mode && <span className="rounded-full border border-white/10 px-2 py-0.5 capitalize">{scan.scan_mode}</span>}</p>
@@ -85,9 +91,10 @@ export default function LibraryPage() {
 
 function QualityBadge({ scan }: { scan: Scan }) {
   if (scan.capture_status === "needs-rescan") return <span className="rounded-full border border-amber-200/30 bg-amber-100/[.08] px-2.5 py-1 text-xs text-amber-100">Needs rescan</span>;
+  if (scan.structural_model_id || scan.has_structure) return <span className="rounded-full border border-mint/30 bg-mint/10 px-2.5 py-1 text-xs text-mint">Room structure</span>;
   if (scan.quality?.viewer_recommended === false) return <span className="rounded-full border border-amber-200/30 bg-amber-100/[.08] px-2.5 py-1 text-xs text-amber-100">Needs rescan</span>;
   if (scan.representation === "point-cloud" || scan.quality?.status === "point-cloud") return <span className="rounded-full border border-lavender/30 bg-lavender/10 px-2.5 py-1 text-xs text-lavender">Point cloud</span>;
-  return <span className={`rounded-full border px-2.5 py-1 text-xs ${scan.has_scene_analysis ? "border-mint/30 bg-mint/10 text-mint" : "border-white/15 text-slate-300"}`}>{scan.has_scene_analysis ? "Surface mesh" : "3D model"}</span>;
+  return <span className={`rounded-full border px-2.5 py-1 text-xs ${scan.has_scene_analysis ? "border-mint/30 bg-mint/10 text-mint" : "border-white/15 text-slate-300"}`}>Observed geometry</span>;
 }
 
 function LibrarySkeleton() {

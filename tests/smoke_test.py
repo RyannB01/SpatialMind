@@ -21,13 +21,18 @@ def fetch(url: str, *, method: str = "GET", payload: dict[str, Any] | None = Non
     try:
         with urlopen(request, timeout=30) as response:  # noqa: S310 - caller supplies only local URLs.
             return response.read(), response.headers.get_content_type()
-    except (HTTPError, URLError) as error:
+    except (HTTPError, URLError, TimeoutError) as error:
         raise RuntimeError(f"{method} {url} failed: {error}") from error
 
 
 def json_from(url: str, *, method: str = "GET", payload: dict[str, Any] | None = None) -> dict[str, Any]:
     body, _ = fetch(url, method=method, payload=payload)
-    return json.loads(body)
+    try:
+        value = json.loads(body)
+    except (ValueError, UnicodeError) as error:
+        raise RuntimeError(f"{url} returned unreadable JSON.") from error
+    require(isinstance(value, dict), f"{url} returned an invalid JSON object.")
+    return value
 
 
 def require(condition: bool, message: str) -> None:
@@ -35,13 +40,17 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def check_backend(base_url: str, model_id: str | None, include_chat: bool) -> str:
+def check_backend(base_url: str, model_id: str | None, include_chat: bool, *, require_model: bool = False) -> str | None:
     health = json_from(f"{base_url}/health")
     require(health.get("status") == "ok", "Backend health response is invalid.")
 
     library = json_from(f"{base_url}/library")
-    scans = library.get("scans", [])
-    require(bool(scans), "The model library has no completed scans to check.")
+    scans = library.get("scans")
+    require(isinstance(scans, list), "The model library returned an invalid scan list.")
+    if not scans and not model_id:
+        require(not require_model and not include_chat, "A completed model is required for the requested model/chat check. Capture or import a room first.")
+        print("PASS backend services (empty library; capture or import a room for model checks)")
+        return None
     selected_id = model_id or next((scan["id"] for scan in scans if scan.get("has_scene_analysis")), scans[0]["id"])
 
     model = json_from(f"{base_url}/model/{selected_id}")
@@ -50,7 +59,7 @@ def check_backend(base_url: str, model_id: str | None, include_chat: bool) -> st
     require(glb[:4] == b"glTF", f"Model asset is not a GLB file ({content_type}).")
 
     evidence = model.get("capture_evidence")
-    if evidence:
+    if evidence and ("registered_views" in evidence or "frame_count" in evidence):
         require(
             isinstance(evidence.get("registered_views"), int) and isinstance(evidence.get("frame_count"), int),
             "Capture evidence is missing registered or selected camera-view counts.",
@@ -59,11 +68,8 @@ def check_backend(base_url: str, model_id: str | None, include_chat: bool) -> st
             0 <= float(evidence.get("registration_ratio", -1)) <= 1,
             "Capture evidence has an invalid registration ratio.",
         )
-        if evidence.get("analysis_recommended") is False:
-            require(
-                model.get("floor_plan_url") is None,
-                "A capture marked preview-only must not expose a floor plan.",
-            )
+    if evidence and evidence.get("analysis_recommended") is False:
+        require(model.get("floor_plan_url") is None, "A capture marked preview-only must not expose a floor plan.")
     envelope = model.get("estimated_envelope")
     if envelope:
         require(
@@ -74,6 +80,7 @@ def check_backend(base_url: str, model_id: str | None, include_chat: bool) -> st
         )
 
     if not scans or not next((scan for scan in scans if scan["id"] == selected_id and scan.get("has_scene_analysis")), None):
+        require(not include_chat, "Chat requires persisted scene analysis; this model does not provide it.")
         print(f"PASS backend core: {selected_id} (no persisted analysis to check)")
         return selected_id
 
@@ -122,12 +129,13 @@ def main() -> int:
     parser.add_argument("--frontend-url", default="http://127.0.0.1:3000", help="Next.js base URL")
     parser.add_argument("--model", help="Specific completed model ID to verify")
     parser.add_argument("--include-chat", action="store_true", help="Also call the local AI chat endpoint")
+    parser.add_argument("--require-model", action="store_true", help="Fail if no completed model is available")
     args = parser.parse_args()
     try:
-        selected = check_backend(args.backend.rstrip("/"), args.model, args.include_chat)
+        selected = check_backend(args.backend.rstrip("/"), args.model, args.include_chat, require_model=args.require_model)
         if args.frontend:
             check_frontend(args.frontend_url.rstrip("/"))
-        print(f"SpatialMind smoke test complete for {selected}.")
+        print(f"SpatialMind smoke test complete for {selected or 'application services'}.")
         return 0
     except RuntimeError as error:
         print(f"FAIL: {error}", file=sys.stderr)

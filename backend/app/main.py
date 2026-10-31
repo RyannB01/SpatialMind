@@ -270,6 +270,16 @@ def get_library() -> dict:
         except FileNotFoundError:
             scene = {}
         needs_rescan = _capture_needs_rescan(metadata)
+        has_structure = (model_dir / "room-layout.json").is_file()
+        structural_id = metadata.get("structural_model_id")
+        if isinstance(structural_id, str):
+            try:
+                if not (_model_directory(structural_id) / "model.glb").is_file():
+                    structural_id = None
+            except HTTPException:
+                structural_id = None
+        else:
+            structural_id = None
         scans.append({
             "id": model_dir.name,
             "created_at": model.stat().st_mtime,
@@ -277,10 +287,14 @@ def get_library() -> dict:
             "representation": metadata.get("representation", "surface-mesh"),
             "scan_mode": metadata.get("quality"),
             "capture_status": "needs-rescan" if needs_rescan else "available",
+            "has_structure": has_structure,
+            "structural_model_id": structural_id,
             "summary": scene.get("summary") if scene else (
                 "No usable 3D camera coverage was reconstructed. Record one slow room loop with overlapping viewpoints."
                 if needs_rescan
-                else "3D model available; scene analysis was not generated for this older scan."
+                else "Defined room structure available for inspection and reference scenarios."
+                if has_structure
+                else "Observed geometry available; scene analysis has not been generated for this capture."
             ),
             "quality": inspect_model_quality(model),
         })
