@@ -71,7 +71,10 @@ else {
 
 if (-not (Test-LocalPort -Port 8000)) {
     $pythonExecutable = Join-Path $backendRoot ".venv\Scripts\python.exe"
-    Start-SpatialProcess -FilePath $pythonExecutable -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000") -WorkingDirectory $backendRoot
+    $backendArguments = @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000")
+    $environmentFile = Join-Path $backendRoot ".env"
+    if (Test-Path -LiteralPath $environmentFile) { $backendArguments += @("--env-file", $environmentFile) }
+    Start-SpatialProcess -FilePath $pythonExecutable -ArgumentList $backendArguments -WorkingDirectory $backendRoot
     Write-Host "Started SpatialMind backend on port 8000."
 }
 else {
@@ -106,4 +109,4 @@ else {
 Write-Host ""
 Write-Host "PC application: http://localhost:3000"
 Write-Host "PC 3D library: http://localhost:3000/library"
-Write-Host "Phone tunnel command: cloudflared tunnel --protocol http2 --url http://localhost:3000"
+Write-Host "Phone recording: follow HOW_TO_USE_SPATIALMIND.txt, section 2 (private capture relay on port 3002)."

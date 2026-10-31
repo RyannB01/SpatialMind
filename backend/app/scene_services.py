@@ -56,7 +56,7 @@ def inspect_model_quality(model_path: Path) -> dict[str, Any]:
             "message": "The GLB could not be read. Re-run reconstruction from a better room scan.",
         }
 
-    if point_cloud_geometries:
+    if point_cloud_geometries and faces < 100:
         if vertices < 100:
             return {
                 "status": "insufficient-point-cloud",

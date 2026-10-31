@@ -275,6 +275,25 @@ def _read_camera_centers(images_path: Path) -> np.ndarray:
     return np.asarray(centres, dtype=float)
 
 
+def _read_camera_up_vectors(images_path: Path) -> np.ndarray:
+    """Image Y points down in COLMAP. Image-up resolves the path normal's sign."""
+    up=[]
+    with images_path.open("rb") as stream:
+        count=struct.unpack("<Q",stream.read(8))[0]
+        for _ in range(count):
+            row=struct.unpack("<IdddddddI",stream.read(64))
+            while True:
+                char=stream.read(1)
+                if not char:
+                    raise ReconstructionError("Truncated camera orientation data")
+                if char==b"\0":
+                    break
+            observations=struct.unpack("<Q",stream.read(8))[0]
+            stream.seek(observations*24,1)
+            up.append(-_qvec_to_rotation_matrix(np.asarray(row[1:5]))[1])
+    return np.asarray(up)
+
+
 def _read_registered_image_names(images_path: Path) -> set[str]:
     """Return the selected image files that COLMAP actually registered."""
     try:
@@ -347,6 +366,7 @@ def _robust_span(points: np.ndarray, lower_percentile: float = 5.0, upper_percen
 def _spatial_frame_from_camera_path(
     camera_centres: np.ndarray,
     cloud: trimesh.points.PointCloud,
+    camera_up: np.ndarray | None = None,
 ) -> tuple[SpatialFrame, np.ndarray | None]:
     """Create a relative Y-up frame from the observed camera path.
 
@@ -394,7 +414,13 @@ def _spatial_frame_from_camera_path(
     # A phone is normally closer to the floor than the ceiling. Use that fact
     # only to choose which of the two mathematically equivalent up directions
     # should be positive; it does not estimate a physical floor height.
-    if abs(lower_y) > abs(upper_y):
+    upright=None
+    if camera_up is not None and len(camera_up):
+        upright=np.median(camera_up,axis=0)
+        length=np.linalg.norm(upright)
+        upright=upright/length if length>.5 else None
+    flip=(basis[:,1]@upright<0) if upright is not None else abs(lower_y)>abs(upper_y)
+    if flip:
         basis[:, 1] *= -1
         basis[:, 2] *= -1
         local_vertices = (vertices - origin) @ basis
@@ -409,9 +435,13 @@ def _spatial_frame_from_camera_path(
     transform[:3, 3] = -(basis.T @ origin) - offset
     frame.update({
         "applied": True,
+        "source_to_world": transform.tolist(),
         "source": "relative horizontal frame from the COLMAP camera path",
         "disclaimer": "The grid is aligned from relative camera movement; it is not a scaled floor plan.",
     })
+    if upright is not None:
+        frame["upright_source"]="median registered camera image-up; resolves vertical sign, not measured gravity"
+        frame["camera_up_alignment"]=float(basis[:,1]@upright)
     return frame, transform
 
 
@@ -908,6 +938,9 @@ def _frame_budget_for_duration(duration_s: float, quick: bool) -> int:
         if quick
         else (DETAILED_MIN_FRAME_BUDGET, DETAILED_MAX_FRAME_BUDGET, DETAILED_TARGET_VIEW_SPACING_S)
     )
+    if not quick:
+        maximum = max(minimum, min(120, int(os.getenv("SPATIALMIND_DETAILED_FRAME_LIMIT", str(maximum)))))
+        target_spacing = max(.25, min(5., float(os.getenv("SPATIALMIND_DETAILED_VIEW_SPACING_S", str(target_spacing)))))
     if duration_s <= 0:
         return minimum
     return min(maximum, max(minimum, math.ceil(duration_s / target_spacing)))
@@ -929,7 +962,7 @@ def extract_frames(
     # A small window around each target lets us choose the sharpest frame at
     # that point in the walk.
     frame_budget = _frame_budget_for_duration(duration_s, quick)
-    maximum_budget = QUICK_MAX_FRAME_BUDGET if quick else DETAILED_MAX_FRAME_BUDGET
+    maximum_budget = QUICK_MAX_FRAME_BUDGET if quick else max(DETAILED_MIN_FRAME_BUDGET, min(120, int(os.getenv("SPATIALMIND_DETAILED_FRAME_LIMIT", str(DETAILED_MAX_FRAME_BUDGET)))))
     max_size = 896 if quick else 1152
     if duration_s > 0:
         target_times = [duration_s * (index + 0.5) / frame_budget for index in range(frame_budget)]
@@ -1090,9 +1123,10 @@ def reconstruct_scan(scan_id: str, video_path: Path, root: Path, progress: Progr
     progress(16, "Checking for enough camera movement between selected views")
     _require_viewpoint_motion(images)
 
-    cuda_colmap = root / "tools" / "colmap-cuda" / "COLMAP.bat"
+    tool_root = Path(os.getenv("SPATIALMIND_TOOL_ROOT", str(root / "tools")))
+    cuda_colmap = tool_root / "colmap-cuda" / "COLMAP.bat"
     use_cuda = cuda_colmap.exists()
-    colmap = str(cuda_colmap if use_cuda else root / "tools" / "colmap" / "COLMAP.bat")
+    colmap = str(cuda_colmap if use_cuda else tool_root / "colmap" / "COLMAP.bat")
     gpu = "1" if use_cuda else "0"
     database = run_dir / "database.db"
     # The 4 GB RTX 2050 benefits more from consistently completing a dense
@@ -1241,7 +1275,7 @@ def reconstruct_scan(scan_id: str, video_path: Path, root: Path, progress: Progr
     if not isinstance(cloud, trimesh.points.PointCloud) or len(cloud.vertices) < MIN_SPARSE_POINT_CLOUD_POINTS:
         raise ReconstructionError("The scan did not produce enough 3D points. Include more textured surfaces and move more slowly.")
     camera_centres = _read_camera_centers(selected_model / "images.bin")
-    spatial_frame, spatial_transform = _spatial_frame_from_camera_path(camera_centres, cloud)
+    spatial_frame, spatial_transform = _spatial_frame_from_camera_path(camera_centres, cloud, _read_camera_up_vectors(selected_model / "images.bin"))
     if spatial_frame["parallax_ratio"] < MIN_CAMERA_PARALLAX_RATIO:
         raise ReconstructionError(
             "This capture mostly rotated from one spot, so COLMAP could not measure enough camera baseline for room depth. "

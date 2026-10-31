@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,8 @@ from pydantic import BaseModel, Field
 
 from .reconstruction import ReconstructionError, reconstruct_scan
 from .scene_services import create_report, create_scene_analysis, inspect_model_quality, load_scene, spatial_answer
+from .workflow import create_workflow,build_automatic_version
+from .access import install_access
 
 app = FastAPI(title="SpatialMind API", version="0.2.0")
 app.add_middleware(
@@ -34,7 +37,6 @@ UPLOAD_CHUNK_BYTES = 1024 * 1024
 SUPPORTED_VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".avi", ".mkv"}
 jobs: dict[str, dict] = {}
 executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="spatialmind-reconstruction")
-app.mount("/models", StaticFiles(directory=MODEL_DIR, check_dir=False), name="models")
 
 class ChatRequest(BaseModel):
     room_id: str
@@ -80,6 +82,20 @@ def _model_directory(model_id: str) -> Path:
     return candidate
 
 
+workflow_router, store = create_workflow(PROJECT_DIR, executor, _model_directory)
+app.include_router(workflow_router)
+authorize_model, project_role, project_for = install_access(app, store)
+
+
+@app.api_route("/models/{model_id}/{asset:path}", methods=["GET", "HEAD"])
+def saved_asset(model_id: str, asset: str):
+    root = _model_directory(model_id).resolve()
+    path = (root / asset).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise HTTPException(404, "Asset not found")
+    return FileResponse(path)
+
+
 @app.get("/")
 def root() -> dict[str, str]:
     return {"service": "SpatialMind API", "health": "/health"}
@@ -87,7 +103,7 @@ def root() -> dict[str, str]:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "architecture": "materials-and-simulation-v1"}
 
 
 @app.post("/upload", status_code=201)
@@ -115,6 +131,7 @@ async def upload_scan(video: UploadFile = File(...)) -> dict[str, str]:
     finally:
         await video.close()
     jobs[scan_id] = {"status": "uploaded", "progress": 0, "message": "Video received"}
+    store.update_task(scan_id, scan_id, "reconstruction", "uploaded", jobs[scan_id])
     return {"scan_id": scan_id, "status": "uploaded"}
 
 
@@ -127,6 +144,7 @@ def reconstruct(scan_id: str, quality: str = "quick") -> dict[str, str | int]:
     if jobs[scan_id]["status"] in {"queued", "processing"}:
         return {"job_id": scan_id, "status": jobs[scan_id]["status"], "progress": jobs[scan_id]["progress"]}
     jobs[scan_id].update({"status": "queued", "progress": 1, "quality": quality, "message": "Queued for quick reconstruction" if quality == "quick" else "Queued for full reconstruction"})
+    store.update_task(scan_id, scan_id, "reconstruction", "queued", jobs[scan_id])
     executor.submit(_run_reconstruction, scan_id, quality)
     return {"job_id": scan_id, "status": "queued", "progress": 1}
 
@@ -134,6 +152,7 @@ def reconstruct(scan_id: str, quality: str = "quick") -> dict[str, str | int]:
 def _run_reconstruction(scan_id: str, quality: str) -> None:
     def progress(value: int, message: str) -> None:
         jobs[scan_id].update({"status": "processing", "progress": value, "message": message})
+        store.update_task(scan_id, scan_id, "reconstruction", "running", jobs[scan_id])
     try:
         video = next(UPLOAD_DIR.glob(f"{scan_id}.*"))
         result = reconstruct_scan(scan_id, video, PROJECT_DIR, progress, quality)
@@ -157,17 +176,38 @@ def _run_reconstruction(scan_id: str, quality: str) -> None:
                 # A valid 3D asset must remain available when optional object
                 # detection, metrics, or report inputs cannot be generated.
                 message = "3D model ready; scene analysis is unavailable"
+            if os.getenv('SPATIALMIND_AUTO_STRUCTURE','1') != '0':
+                try:
+                    structural=build_automatic_version(PROJECT_DIR,store,_model_directory,scan_id,
+                                lambda value,text:progress(98,text))
+                    result['structural_model_id']=structural['model_id']
+                    geometry_check=structural.get('room_layout',{}).get('geometry_validation',{'passed':True})
+                    message='Neutral structural model ready for reference scenarios' if geometry_check['passed'] else 'Structural geometry is incomplete; repair it in the hazard lab before object scenarios'
+                except Exception as error:
+                    metadata=_reconstruction_metadata(MODEL_DIR/scan_id)
+                    metadata['structural_model_error']=str(error)
+                    from .storage import write_json
+                    write_json(MODEL_DIR/scan_id/'reconstruction.json',metadata)
+                    message='Observed model ready; automatic structure needs attention in the hazard lab'
         jobs[scan_id].update({"status": "complete", "progress": 100, "message": message, "scene_analysis_available": analysis_available, **result})
     except (ReconstructionError, StopIteration) as error:
         jobs[scan_id].update({"status": "failed", "message": str(error), "progress": 0})
     except Exception as error:
         jobs[scan_id].update({"status": "failed", "message": f"Unexpected reconstruction error: {error}", "progress": 0})
+    store.update_task(scan_id, scan_id, "reconstruction", jobs[scan_id]["status"], jobs[scan_id])
+    if jobs[scan_id]["status"] == "complete":
+        store.version(scan_id, "reconstruction", jobs[scan_id])
 
 
 @app.get("/jobs/{scan_id}")
 def get_job(scan_id: str) -> dict:
+    authorize_model(scan_id)
     if scan_id not in jobs:
-        raise HTTPException(404, "Reconstruction job not found.")
+        try:
+            saved = store.get_task(scan_id)
+            return {"id": scan_id, **saved["payload"], "status": saved["status"]}
+        except KeyError:
+            raise HTTPException(404, "Reconstruction job not found.")
     return {"id": scan_id, **jobs[scan_id]}
 
 
@@ -206,6 +246,8 @@ def get_model(model_id: str) -> dict:
                 "spatial_frame",
                 "mesh_vertices",
                 "mesh_faces",
+                "structural_model_id",
+                "structural_model_error",
             )
             if key in metadata
         },
@@ -218,6 +260,8 @@ def get_library() -> dict:
     for model_dir in MODEL_DIR.iterdir() if MODEL_DIR.exists() else []:
         model = model_dir / "model.glb"
         if not model_dir.is_dir() or not model.exists():
+            continue
+        if project_role(project_for(model_dir.name)) is None:
             continue
         metadata = _reconstruction_metadata(model_dir)
         analysis_available = _analysis_eligible(metadata) and (model_dir / "analysis.json").exists()
@@ -290,6 +334,7 @@ def get_report(model_id: str) -> FileResponse:
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> dict[str, str | list[float]]:
+    authorize_model(request.room_id)
     model_dir = _model_directory(request.room_id)
     _require_analysis_eligible(model_dir)
     try:

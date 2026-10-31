@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 
 const configuredBackend = process.env.SPATIALMIND_API_URL ?? "http://127.0.0.1:8000";
 export const backend = configuredBackend.replace(/\/+$/, "");
@@ -7,7 +8,11 @@ const unavailableDetail = "SpatialMind's local PC service is unavailable. Start 
 
 export async function fetchBackend(path: string, init?: RequestInit): Promise<Response | null> {
   try {
-    return await fetch(`${backend}${path}`, { cache: "no-store", ...init });
+    const inbound = await headers();
+    const outgoing = new Headers(init?.headers);
+    if (inbound.get("cookie")) outgoing.set("cookie", inbound.get("cookie")!);
+    if (inbound.get("authorization")) outgoing.set("authorization", inbound.get("authorization")!);
+    return await fetch(`${backend}${path}`, { cache: "no-store", ...init, headers: outgoing });
   } catch {
     return null;
   }

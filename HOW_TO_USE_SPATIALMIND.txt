@@ -1,0 +1,502 @@
+SPATIALMIND: COMPLETE STEP-BY-STEP USER GUIDE
+Phone scanning, room structures, disasters and Gazebo robot missions
+Checked against this installation on 27 October 2026
+
+CONTENTS
+1. Start SpatialMind on the PC
+2. Start the private phone scanner with Cloudflare
+3. Record and process a room
+4. Inspect the structure and run disasters in SpatialMind
+5. Export a room and open it in Gazebo
+6. Run the existing hostel room and robot missions
+7. Build missions for another exported room
+8. Find results and logs
+9. Stop and restart
+10. Troubleshooting and manual startup
+
+BEFORE YOU START
+All commands below are for Windows PowerShell, not an Ubuntu terminal.
+Open PowerShell from the Windows Start menu. Paste one command at a time.
+The project is D:\SpatialMind. Do not use the old Documents\SpatialMind path.
+Commands with example filenames require your real filename instead.
+Keep the PC awake while recording, uploading, reconstructing or simulating.
+
+SpatialMind runs in the browser. The robot runs ONLY in Gazebo.
+Opening a static Gazebo room does not start a robot mission. Section 6 does.
+Gazebo uses the installed WSL distribution Ubuntu-24.04.
+
+======================================================================
+1. START SPATIALMIND ON THE PC
+======================================================================
+
+Step 1. Open Windows PowerShell and run:
+
+cd D:\SpatialMind
+powershell -ExecutionPolicy Bypass -File .\scripts\start-local.ps1
+
+Step 2. Wait for startup. The first frontend build can take some time.
+The launcher starts missing services:
+  Ollama local AI:       port 11434
+  SpatialMind backend:  port 8000
+  SpatialMind website:  port 3000
+
+Step 3. Open the PC browser:
+
+http://localhost:3000
+
+Your saved rooms are at:
+
+http://localhost:3000/library
+
+The launcher skips ports already in use. If it says a service is already
+running but the website fails, use the troubleshooting section below.
+These instructions standardise on port 3000, even if an older session used
+3001. Do not mix the two when configuring the phone connection.
+
+======================================================================
+2. START THE PRIVATE PHONE SCANNER WITH CLOUDFLARE
+======================================================================
+
+Start SpatialMind first (section 1). Use three PowerShell windows for the
+following steps. Leave the relay and tunnel windows running while scanning.
+
+Step 1. In a NEW PowerShell window, start the capture-only relay:
+
+cd D:\SpatialMind
+.\backend\.venv\Scripts\python.exe -m backend.app.phone_gateway --upstream http://127.0.0.1:3000 --port 3002
+
+Wait for the relay to report that it is ready. It creates a private token in:
+D:\SpatialMind\data\phone\capture-connection.json
+
+Step 2. In ANOTHER PowerShell window, start Cloudflare:
+
+& "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --protocol http2 --url http://127.0.0.1:3002 --no-autoupdate
+
+Find the HTTPS address ending in trycloudflare.com in its output.
+Copy only that address, for example https://some-random-name.trycloudflare.com.
+It is temporary and normally changes whenever the tunnel is restarted.
+
+Step 3. In a third PowerShell window, generate the complete phone link:
+
+cd D:\SpatialMind
+$captureHost = (Read-Host "Paste the HTTPS trycloudflare.com address").Trim().TrimEnd('/')
+$captureConnection = Get-Content -LiteralPath .\data\phone\capture-connection.json -Raw | ConvertFrom-Json
+$phoneLink = "$captureHost/scan?key=$($captureConnection.token)"
+Write-Output $phoneLink
+Set-Clipboard -Value $phoneLink
+
+The complete link is printed and copied to the Windows clipboard.
+Send it privately to your phone, then open it in the phone's browser.
+Open the COMPLETE link including /scan?key=...; the hostname alone is not enough.
+Allow camera access when the phone asks.
+
+Step 4. Keep both service windows open while you use the phone.
+The phone needs internet access; it does not need the same Wi-Fi as the PC.
+localhost on your phone refers to the phone, so use the HTTPS link instead.
+
+Connection rules:
+  - The private link expires ONE HOUR after the relay starts.
+  - Each connection permits THREE upload attempts, including failed attempts.
+  - To renew it, stop the relay with Ctrl+C and start it again; regenerate the
+    phone link. Reuse the tunnel hostname only if that tunnel is still running.
+  - If restarting Cloudflare too, use its NEW hostname when generating the link.
+  - Existing PC scans/library/lab are intentionally blocked through this link.
+  - Video passes through Cloudflare to this PC. Keep the complete link private.
+  - Tunnel port 3002 as shown; do not expose the unrestricted desktop port 3000.
+
+======================================================================
+3. RECORD AND PROCESS A ROOM
+======================================================================
+
+Step 1. Open the private link on your phone and start the single scan flow.
+Record at least 35 seconds; aim for about 60 seconds with good coverage.
+
+Step 2. Walk slowly around the room. Move the camera sideways and forward so
+the program sees the same objects from different positions. Simply rotating
+in one place does not provide enough depth evidence.
+
+Step 3. Include floor-to-wall junctions, corners, doorways and furniture.
+Show the floor, lower furniture and higher surfaces. Keep adjacent views
+overlapping and avoid fast turns, blur, very dark areas and changing zoom.
+
+Step 4. Stop the recording and follow the upload/processing prompts.
+Keep the phone page open until upload completes. The maximum video size is
+500 MB. Phone captures automatically request the detailed pipeline.
+
+Step 5. On the PC, open http://localhost:3000/library and open the new scan
+once processing finishes. The private phone result page directs you to the
+PC for full inspection; it is not the full desktop model viewer.
+
+You can also upload an existing room video through the PC scan page:
+http://localhost:3000/scan
+
+The program automatically fits a neutral room structure when the capture has
+enough evidence. Poor tracking or insufficient coverage can still prevent a
+usable structure. In that case, rescan with more camera movement and coverage.
+This browser capture does not record phone LiDAR or IMU measurements.
+
+======================================================================
+4. INSPECT THE STRUCTURE AND RUN DISASTERS IN SPATIALMIND
+======================================================================
+
+Step 1. Open your room from the PC library and enter its lab/scenario page.
+Lab URLs look like http://localhost:3000/lab/<model-id>.
+Use the actual link from the app rather than typing a guessed model ID.
+
+Step 2. Inspect the generated structure before running a scenario:
+  - Drag to orbit; scroll or pinch to zoom.
+  - Use Perspective, Front or Top to inspect the room.
+  - Use Show all walls / Cutaway interior to change visibility.
+  - Enable Material labels and hover over objects to inspect assignments.
+  - Read the object/material tables and any geometry warning.
+  - Use Rebuild as new version if an existing result needs regenerating.
+
+Rebuild creates another version. Refinement and estimation are automatic.
+Confirmed/detected identities and uncertain estimates are distinct. Estimated
+categories fill otherwise unclassified objects; scenario material assumptions
+do not become confirmed observed materials. Unknown can remain unknown.
+
+Step 3. Scroll to the scenario controls and select the hazard.
+For object motion and breakage, use the object/room simulation controls for a
+valid generated structure. A geometry warning may disable object scenarios;
+repair through Rebuild as new version or make a better scan first.
+
+Step 4. Set the relevant inputs:
+  EARTHQUAKE: ground acceleration, frequency and available cracking/breakage
+              controls. Richter / magnitude reference is a teaching preset;
+              acceleration in g is a different quantity from magnitude.
+  FIRE: choose the fire source and heat/duration settings. Use the floor source
+        when you want exposure originating across the floor. Combustible and
+        noncombustible components respond differently.
+  FLOOD: set water level, outside level and current where available. Water rises
+         from the floor, with component buoyancy/wetting and possible failures.
+
+Step 5. Click Run scenario. Wait for computation to finish.
+Use Play/Pause and the Simulation time slider to inspect the result.
+Keep the display on Burning and material response for visible hazard effects;
+Geometry only hides those overlays. Review object motion and failure events.
+Changing inputs does not alter a saved result: run a NEW scenario to apply them.
+
+Scale and interpretation:
+  - Camera-height and geometry assumptions are not a measured room survey.
+  - Calibrate using a measured distance when the app offers that workflow.
+  - The viewer grid is not itself proof of accurate real-world dimensions.
+  - These are illustrative material/physics scenarios, not validated forecasts
+    of what your actual building will do in a disaster.
+  - The browser contains no rescue robot; continue with Gazebo for that.
+
+======================================================================
+5. EXPORT A ROOM AND OPEN IT IN GAZEBO
+======================================================================
+
+Step 1. In the room lab, use:
+
+Export geometry, labels & Gazebo asset
+
+Use this FULL export for missions. A GLB-only download is not a mission package.
+Export the generated structure you actually want to use, rather than an old
+incomplete scan. Gazebo cannot recover missing detail from the original video.
+
+Step 2. Make an imports folder if needed:
+
+New-Item -ItemType Directory -Force -Path D:\SpatialMind\exports\imports
+
+Move/copy the downloaded ZIP there in File Explorer. You can rename it to
+bedroom.zip for the examples below. Keep each room's export separate.
+
+Step 3. To inspect a STATIC room only, extract its entire ZIP to its own folder.
+Example, after saving the ZIP as bedroom.zip:
+
+Expand-Archive -LiteralPath D:\SpatialMind\exports\imports\bedroom.zip -DestinationPath D:\SpatialMind\exports\imports\bedroom-static
+
+Use a fresh destination folder. Keep all mesh, material and metadata files
+together. Find the actual world.sdf path in the extracted folder:
+
+Get-ChildItem -LiteralPath D:\SpatialMind\exports\imports\bedroom-static -Filter world.sdf -Recurse | Select-Object FullName
+
+Step 4. Pass that FULL world.sdf path to the launcher. For the existing room
+already extracted on this PC, this exact command works with its saved path:
+
+powershell -ExecutionPolicy Bypass -File D:\SpatialMind\scripts\start-gazebo.ps1 -World "D:\SpatialMind\exports\room\world.sdf"
+
+For another export, replace the -World value with the path found in step 3.
+Open world.sdf, not model.sdf and not the ZIP. Gazebo's Load Configuration menu
+is for GUI configuration; it is not the way to import this room world.
+
+This displays the exported room. For a robot, disaster playback and retrieval,
+use the mission launchers in sections 6 and 7 instead of launching world.sdf.
+
+======================================================================
+6. RUN THE EXISTING HOSTEL ROOM AND ROBOT MISSIONS
+======================================================================
+
+This PC already has a complete three-hazard suite at:
+D:\SpatialMind\exports\missions\hostel-enhanced
+
+It is 2x wider and longer than its source, with the height unchanged.
+You do not need to export or rebuild it just to run it again.
+Close any previous mission's Gazebo window before starting the next run.
+Keep the PowerShell mission window open. The launcher starts Gazebo AND the
+robot controller; running gz sim alone does not start that controller.
+
+Step 1. Open PowerShell:
+
+cd D:\SpatialMind
+
+Step 2. Pick ONE command below. Do not paste all of them at once.
+
+A. Robot patrol in the NORMAL, intact room:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard earthquake -Mode normal
+
+B. Watch EARTHQUAKE, then robot retrieval in its aftermath:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard earthquake -Mode all
+
+C. Watch FIRE, then robot retrieval in its aftermath:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard fire -Mode all
+
+D. Watch FLOOD, then robot retrieval in its aftermath:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard flood -Mode all
+
+Step 3. Let the run proceed. Gazebo starts unpaused. The all sequence is:
+  1) Intact room and normal robot patrol.
+  2) Robot parks while the recorded disaster and settling play.
+  3) Damaged geometry is installed with collision surfaces.
+  4) Robot navigates to the marked rescue package, picks it up and returns
+     it to the base while avoiding obstacles on its planned route.
+
+The window stays open after completion. Read the terminal's success/failure
+message, inspect the result, then close Gazebo before another run.
+
+OTHER MODES (replace the -Mode value in any command above):
+  normal     Intact room patrol only.
+  disaster   Play disaster and settling, then leave the aftermath open.
+  aftermath  Open the saved damaged room without driving the robot.
+  rescue     Start from the damaged room and retrieve the package.
+  all        Normal patrol + disaster + settling + aftermath retrieval.
+
+For example, FIRE animation without a retrieval run:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard fire -Mode disaster
+
+For example, robot retrieval in the FLOOD aftermath, skipping the animation:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\hostel-enhanced -Hazard flood -Mode rescue
+
+What the program actually does:
+The disaster stage replays the computed SpatialMind/Rapier solution in Gazebo.
+It is not native Gazebo combustion, fluid CFD or live building simulation.
+The robot is parked during this replay; falling pieces are not testing its
+survivability. Aftermath collisions are restored before rescue navigation.
+The robot uses known geometry and simulator poses, not camera-based SLAM.
+Debris is retained. A route is not guaranteed in every exported room, and a
+successful retrieval does not necessarily mean a fallen-wall detour occurred.
+
+======================================================================
+7. BUILD MISSIONS FOR ANOTHER EXPORTED ROOM
+======================================================================
+
+Step 1. Save its FULL export ZIP under:
+D:\SpatialMind\exports\imports
+
+Step 2. Choose a new mission name, for example bedroom-v1. Use letters,
+numbers, hyphens or underscores; no spaces. Build all three hazards:
+
+cd D:\SpatialMind
+powershell -ExecutionPolicy Bypass -File .\scripts\new-gazebo-mission.ps1 -Source .\exports\imports\bedroom.zip -Name bedroom-v1 -Hazard all -Severity strong -HorizontalFactor 1
+
+The ZIP can be passed directly; no manual extraction is needed for this build.
+Replace bedroom.zip with your actual filename. Quote paths containing spaces.
+The source may also be a saved generated model folder under backend\models.
+
+Step 3. Wait for completion. Complex rooms, long fires and many fragments can
+take several minutes. Generated files go into:
+
+D:\SpatialMind\exports\missions\bedroom-v1
+    suite.json
+    earthquake\
+    fire\
+    flood\
+
+Step 4. Launch your new room using the SAME commands as section 6, replacing
+hostel-enhanced with bedroom-v1. For example:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-suite.ps1 -Folder .\exports\missions\bedroom-v1 -Hazard fire -Mode all
+
+Step 5. To change damage strength or scale, build with a NEW name such as
+bedroom-v2. Do not repeatedly rebuild just to replay the same mission.
+
+SIZE OPTIONS:
+  -HorizontalFactor 1  Preserve the exported horizontal dimensions.
+  -HorizontalFactor 2  Double width and length; keep height unchanged.
+
+Use 2 if you deliberately want the enlarged layout used for the hostel demo.
+Use 1 if you want the exported dimensions preserved. The builder converts
+coordinate axes for Gazebo and generates collision assets; it does not manually
+recreate the room. Accuracy still depends on the exported structure and scale.
+
+REFERENCE SEVERITY PRESETS:
+  mild:     earthquake 0.2 g; fire 150 kW / 60 s;
+            flood inside/outside 0.3/0.3 m, current 0.2 m/s.
+  moderate: earthquake 0.6 g; fire 500 kW / 180 s;
+            flood inside/outside 1/1.5 m, current 0.6 m/s.
+  strong:   earthquake 1.1 g; fire 1 MW / 300 s;
+            flood inside/outside 1/2 m, current 0.8 m/s.
+
+These are reference inputs, not guaranteed damage amounts. Materials and
+supports affect the result. The builder computes its own preset scenarios;
+changing a browser scenario does not automatically update an existing suite.
+
+OPTIONAL: BUILD JUST ONE HAZARD
+
+powershell -ExecutionPolicy Bypass -File .\scripts\new-gazebo-mission.ps1 -Source .\exports\imports\bedroom.zip -Name bedroom-fire-only -Hazard fire -Severity moderate -HorizontalFactor 1
+
+Single-hazard builds use start-gazebo-mission.ps1, with the hazard subfolder:
+
+powershell -ExecutionPolicy Bypass -File .\scripts\start-gazebo-mission.ps1 -Folder .\exports\missions\bedroom-fire-only\fire -Mode all
+
+======================================================================
+8. FIND RESULTS AND LOGS
+======================================================================
+
+Within each suite's hazard folder, for example:
+D:\SpatialMind\exports\missions\hostel-enhanced\fire
+
+  mission-result.json       Most recent robot/session result.
+  mission-result-all.json   Result retained from the full sequence.
+  mission-result-normal.json / mission-result-rescue.json etc.
+                            Result retained for that particular mode.
+  gazebo.log                Gazebo startup/runtime messages.
+  playback-status.json      Recorded-disaster playback progress.
+  playback-result.json      Replay checks and collision restoration outcome.
+  build-status.json         Build status, where produced.
+
+At the suite root, suite.json records readiness for each hazard.
+Repeated runs can replace the corresponding latest files. Copy the files
+to a separate results folder if you need to preserve a particular experiment.
+
+For an unattended run without a Gazebo window, add -Headless to a mission
+command. It runs the same mode without the GUI and exits when finished.
+
+======================================================================
+9. STOP AND RESTART
+======================================================================
+
+Phone: press Ctrl+C in the Cloudflare window, then in the relay window.
+Once the upload has completed, PC reconstruction can continue without the
+phone connection. Let it finish before stopping the backend.
+
+Gazebo: close the Gazebo window after a run. To interrupt a run, press Ctrl+C
+in its mission PowerShell window; the session script stops its controller and
+Gazebo process. Start a fresh command to rerun from the beginning.
+
+SpatialMind: closing a browser tab does not stop backend services.
+Manually started services (section 10) can each be stopped with Ctrl+C.
+The quick launcher uses background processes; closing its PowerShell window
+is not a reliable service shutdown. If you need to stop these, use Task Manager
+Details with the Command line column and end only the matching SpatialMind
+uvicorn and Next.js processes after active work completes. Leave unrelated
+Python/Node programs alone. Ollama can be stopped separately if no longer used.
+
+To start again, use section 1. It leaves already-running listeners alone.
+There is no need to shut down all WSL distributions between Gazebo runs.
+
+======================================================================
+10. TROUBLESHOOTING AND MANUAL STARTUP
+======================================================================
+
+PC website does not open / another app occupies port 3000:
+  Run the quick launcher and read its messages. Check the actual process using
+  the port before stopping anything. An occupied port is not proof that the
+  correct SpatialMind service is healthy. Use the manual startup below to see
+  errors directly. Do not silently switch ports and leave the relay unchanged.
+
+Phone says expired, forbidden or upload limit reached:
+  Renew the relay and regenerate the complete link as in section 2.
+  Existing scans/lab links are intentionally unavailable on the capture relay.
+
+Cloudflare 502 / phone says PC capture service unavailable:
+  Confirm http://localhost:3000 works on the PC and the backend is running.
+  Ensure the relay targets 3000 and Cloudflare targets 3002.
+  Keep both windows open. Use the newest complete HTTPS capture link.
+
+Phone camera permission denied:
+  Enable camera permission for this HTTPS site in the phone browser settings,
+  reload the private link and try again. Avoid opening it inside a chat app's
+  embedded browser; use the phone's regular browser.
+
+Scan is incomplete / no usable structure / scenario button disabled:
+  Read the capture or geometry warning. Try Rebuild as new version for an old
+  result. If the source lacks views, record again with translation, overlapping
+  views and full floor/corner/object coverage. Rebuild cannot invent evidence.
+
+Model looks like a solid block in Gazebo:
+  Confirm you opened the intended full export's world.sdf with all its assets.
+  Move the camera inside or use an interior/cutaway export when offered.
+  A room enclosure seen from outside can hide its contents. Check the same
+  saved structure in SpatialMind before assuming the importer changed it.
+
+Gazebo window does not open / WARN:COPY MODE:
+  Use the supplied launcher, which checks the WSL shared-memory setup.
+  Check the installed distribution from PowerShell:
+
+wsl -l -v
+
+  The launchers expect Ubuntu-24.04, not an older distro named Ubuntu.
+  For a static model, a rendering fallback is available:
+
+powershell -ExecutionPolicy Bypass -File D:\SpatialMind\scripts\start-gazebo.ps1 -World "D:\SpatialMind\exports\room\world.sdf" -SoftwareRendering
+
+  This fallback opens the static room, not the robot controller. For a mission
+  failure, inspect that hazard folder's gazebo.log and the terminal message.
+
+Robot does not move:
+  Use start-gazebo-suite.ps1 with -Mode normal, rescue or all.
+  Static world launch and -Mode aftermath do not drive it. The robot also
+  deliberately waits during disaster playback. Ensure Gazebo is not paused.
+  Look for a failed route or controller error in mission-result.json.
+
+"Mission already running" / another session is open:
+  Close the previous Gazebo window and wait for its terminal command to return.
+  Do not run multiple controllers against the same mission folder.
+
+New suite fails to build:
+  Read suite.json and the affected hazard's build-status.json.
+  Verify the source is a full export of a valid generated structure, not just
+  a GLB or screenshot. Use a fresh mission name when rebuilding.
+
+Frontend changes do not appear:
+  The quick launcher builds only when the production BUILD_ID is missing.
+  After frontend edits, stop the existing frontend, then rebuild and restart:
+
+cd D:\SpatialMind\frontend
+npm.cmd run build
+npm.cmd run start
+
+MANUAL STARTUP (alternative to the quick launcher)
+Use only if these services are not already running. Keep each window open.
+
+Window A - Ollama:
+
+$env:OLLAMA_MODELS = "D:\SpatialMind\models"
+& "D:\SpatialMind\Ollama\ollama.exe" serve
+
+Window B - backend:
+
+cd D:\SpatialMind\backend
+if (Test-Path .env) { .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --env-file .env } else { .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 }
+
+Window C - stable frontend:
+
+cd D:\SpatialMind\frontend
+npm.cmd run build
+npm.cmd run start
+
+Then open http://localhost:3000 and use section 2 for phone recording.
+The frontend's backend address is local (normally http://127.0.0.1:8000).
+Do not replace it with the temporary Cloudflare hostname.
+
+END OF GUIDE

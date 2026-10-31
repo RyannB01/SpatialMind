@@ -1,0 +1,1 @@
+"""SpatialMind verification suite."""

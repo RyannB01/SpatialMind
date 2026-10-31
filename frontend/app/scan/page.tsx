@@ -4,18 +4,17 @@ import Link from "next/link";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { Camera, Check, ChevronLeft, Circle, LoaderCircle, Square, Upload, Video, Zap } from "lucide-react";
 
-type Mode = "quick" | "full";
 type ScanStatus = "ready" | "recording" | "uploading" | "processing" | "error";
 
 const apiUrl = "/api";
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 const ACCEPTED_VIDEO_EXTENSION = /\.(mp4|mov|m4v|webm|avi|mkv)$/i;
 
-function recordingOptions(mode: Mode): MediaRecorderOptions {
+function recordingOptions(): MediaRecorderOptions {
   const mimeType = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((candidate) => MediaRecorder.isTypeSupported(candidate));
   return {
     ...(mimeType ? { mimeType } : {}),
-    videoBitsPerSecond: mode === "quick" ? 1_500_000 : 2_250_000,
+    videoBitsPerSecond: 2_250_000,
   };
 }
 
@@ -29,15 +28,14 @@ export default function ScanPage() {
   const pollInFlightRef = useRef(false);
   const pollFailuresRef = useRef(0);
   const [status, setStatus] = useState<ScanStatus>("ready");
-  const [mode, setMode] = useState<Mode>("quick");
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [progress, setProgress] = useState<number | null>(null);
-  const [message, setMessage] = useState("Choose a scan pace, then point your camera at the room.");
+  const [message, setMessage] = useState("Point your camera at the room, then start your scan.");
   const [captureHint, setCaptureHint] = useState("");
 
-  const minimumSeconds = mode === "quick" ? 20 : 35;
-  const recommendedSeconds = mode === "quick" ? 40 : 60;
+  const minimumSeconds = 35;
+  const recommendedSeconds = 60;
   const isBusy = status === "uploading" || status === "processing";
   const canStop = status === "recording" && elapsedSeconds >= minimumSeconds;
   const recommendedDurationReached = elapsedSeconds >= recommendedSeconds;
@@ -160,11 +158,11 @@ export default function ScanPage() {
       const upload = await fetch(`${apiUrl}/upload`, { method: "POST", body: form });
       if (!upload.ok) throw new Error("Upload failed");
       const { scan_id: scanId } = await upload.json();
-      const job = await fetch(`${apiUrl}/reconstruct?scan_id=${encodeURIComponent(scanId)}&quality=${mode}`, { method: "POST" });
+      const job = await fetch(`${apiUrl}/reconstruct?scan_id=${encodeURIComponent(scanId)}&quality=full`, { method: "POST" });
       if (!job.ok) throw new Error("Reconstruction could not start");
 
       setStatus("processing");
-      setMessage(mode === "quick" ? "Selecting key views for a quick room preview..." : "Selecting key views for a detailed room model...");
+      setMessage("Building the detailed room scan and identifying its structure on the PC...");
       pollForCompletion(scanId);
     } catch {
       setProgress(null);
@@ -184,7 +182,7 @@ export default function ScanPage() {
     if (!stream) return;
 
     try {
-      const recorder = new MediaRecorder(stream, recordingOptions(mode));
+      const recorder = new MediaRecorder(stream, recordingOptions());
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunks.push(event.data);
@@ -304,10 +302,7 @@ export default function ScanPage() {
           <p className="mt-3 leading-7 text-slate-300">The phone records the walkthrough. The PC stores the video and produces the full 3D model; this phone stays lightweight.</p>
         </header>
 
-        <div className="mt-6 grid grid-cols-2 gap-3" aria-label="Scan quality">
-          <ModeCard active={mode === "quick"} title="Quick preview" detail="18-28 key views. Fastest path." disabled={isBusy || status === "recording"} onClick={() => setMode("quick")} />
-          <ModeCard active={mode === "full"} title="Detailed scan" detail="24-42 bridge-aware views. More room coverage." disabled={isBusy || status === "recording"} onClick={() => setMode("full")} />
-        </div>
+        <p className="mt-6 rounded-2xl border border-white/15 bg-white/[.04] p-4 text-sm leading-6 text-slate-200">One room scan. The PC reconstructs the observed surfaces, then automatically identifies objects and builds a neutral structural model when coverage is sufficient.</p>
 
         <ol className="mt-5 grid grid-cols-3 gap-2 text-center text-xs" aria-label="Scan progress">
           <Step label="Capture" active={status === "ready" || status === "recording"} done={isBusy} />
@@ -325,7 +320,7 @@ export default function ScanPage() {
 
         <div className="mt-5 flex justify-center gap-3">
           {status === "recording" ? (
-            <button type="button" onClick={stopRecording} className={`inline-flex min-w-[172px] items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition ${canStop ? "bg-lavender text-ink hover:brightness-110" : "cursor-not-allowed bg-white/10 text-slate-300"}`}><Square size={17} fill="currentColor" />{canStop ? recommendedDurationReached ? "Stop now for best speed" : "Stop and upload" : `Keep scanning ${minimumSeconds - elapsedSeconds}s`}</button>
+            <button type="button" onClick={stopRecording} className={`inline-flex min-w-[172px] items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition ${canStop ? "bg-lavender text-ink hover:brightness-110" : "cursor-not-allowed bg-white/10 text-slate-300"}`}><Square size={17} fill="currentColor" />{canStop ? recommendedDurationReached ? "Stop and build room" : "Stop and upload" : `Keep scanning ${minimumSeconds - elapsedSeconds}s`}</button>
           ) : (
             <button type="button" onClick={startRecording} disabled={isBusy} className="inline-flex items-center gap-2 rounded-xl bg-mint px-5 py-3 font-semibold text-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">{isBusy ? <LoaderCircle className="animate-spin" size={17} /> : <Circle size={17} fill="currentColor" />}{status === "uploading" ? "Uploading" : status === "processing" ? "Building on PC" : "Start scan"}</button>
           )}
@@ -337,14 +332,10 @@ export default function ScanPage() {
 
         {status === "error" && <div role="alert" className="mt-4 rounded-2xl border border-rose-200/30 bg-rose-200/[.08] p-4 text-sm leading-6 text-rose-100">{message}</div>}
 
-        <div className="mt-8 glass rounded-2xl p-4 text-sm leading-6 text-slate-200"><Zap className="mr-2 inline text-mint" size={16} /><strong>Best result:</strong> start at a doorway, include corners and a few bridge views between walls, then stop around {recommendedSeconds} seconds. For a saved video, choose or trim a 20-60 second room loop. Avoid close-ups, blank walls, and abrupt movement.</div>
+        <div className="mt-8 glass rounded-2xl p-4 text-sm leading-6 text-slate-200"><Zap className="mr-2 inline text-mint" size={16} /><strong>Best result:</strong> start at a doorway, include corners and a few bridge views between walls, then stop around {recommendedSeconds} seconds. For a saved video, choose or trim a 35-90 second room loop. Avoid close-ups, blank walls, and abrupt movement.</div>
       </div>
     </main>
   );
-}
-
-function ModeCard({ active, title, detail, disabled, onClick }: { active: boolean; title: string; detail: string; disabled: boolean; onClick: () => void }) {
-  return <button type="button" disabled={disabled} onClick={onClick} aria-pressed={active} className={`rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${active ? "border-mint bg-mint/15 shadow-[0_10px_28px_rgba(229,189,134,.08)]" : "border-white/15 bg-white/[.05] hover:border-white/30"}`}><p className="font-medium">{title}</p><p className="mt-1 text-xs leading-5 text-slate-300">{detail}</p></button>;
 }
 
 function Step({ label, active, done }: { label: string; active: boolean; done: boolean }) {

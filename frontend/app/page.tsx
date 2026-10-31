@@ -121,6 +121,10 @@ export default function Home() {
         return response.json();
       })
       .then((model) => {
+        if (model.structural_model_id && !new URLSearchParams(window.location.search).has("observed")) {
+          window.location.replace(`/lab/${encodeURIComponent(model.structural_model_id)}`);
+          return;
+        }
         setModelUrl(model.url);
         setAssets(Array.isArray(model.assets) ? model.assets : []);
         setQuality(model.quality ?? null);
@@ -176,7 +180,7 @@ function ScanResult({ modelId, modelUrl, assets, quality, representation, captur
             <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">{description}</p>
           </div>
-          <Link href="/scan" className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-mint/50 hover:bg-white/[.07]"><Video size={16} />New scan</Link>
+          <div className="flex flex-wrap gap-3"><Link href={`/lab/${encodeURIComponent(modelId)}`} className="rounded-xl bg-mint px-4 py-2.5 text-sm font-medium text-ink">Materials & hazards</Link><Link href="/scan" className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-slate-100 transition hover:border-mint/50 hover:bg-white/[.07]"><Video size={16} />New scan</Link></div>
         </div>
 
         {error ? (
