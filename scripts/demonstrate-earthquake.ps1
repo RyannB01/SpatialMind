@@ -6,6 +6,9 @@ Set-Location -LiteralPath $projectRoot
 if (-not $Folder) {
     $Folder = Join-Path $projectRoot 'exports\missions\hostel-presentation\earthquake'
     if (-not (Test-Path -LiteralPath (Join-Path $Folder 'mission.json'))) {
+        if (-not (Test-Path -LiteralPath (Join-Path $projectRoot 'exports\missions\hostel-enhanced\earthquake\mission.json'))) {
+            throw 'No prepared local mission is installed. Build a mission from your room using scripts/new-gazebo-mission.ps1, then pass -MissionFolder to RUN_EARTHQUAKE_DEMO.ps1.'
+        }
         $python = Join-Path $projectRoot 'backend\.venv\Scripts\python.exe'
         & $python (Join-Path $PSScriptRoot 'prepare-earthquake-demo.py')
         if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the farther rescue target.' }

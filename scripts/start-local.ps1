@@ -9,8 +9,12 @@ $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $backendRoot = Join-Path $projectRoot "backend"
 $frontendRoot = Join-Path $projectRoot "frontend"
-$ollamaExecutable = "D:\SpatialMind\Ollama\ollama.exe"
-$ollamaModels = "D:\SpatialMind\models"
+$ollamaExecutable = Join-Path $projectRoot 'Ollama\ollama.exe'
+$ollamaModels = Join-Path $projectRoot 'models'
+if (-not (Test-Path -LiteralPath $ollamaExecutable)) {
+    $installedOllama = Get-Command ollama.exe -ErrorAction SilentlyContinue
+    $ollamaExecutable = if ($installedOllama) { $installedOllama.Source } else { $null }
+}
 
 function Test-LocalPort {
     param([int]$Port)
@@ -49,13 +53,12 @@ function Start-SpatialProcess {
     }
 }
 
-if (-not (Test-Path $ollamaExecutable)) {
-    throw "Ollama was not found at $ollamaExecutable. Install it there or update this script."
+if (Test-LocalPort -Port 11434) {
+    Write-Host "Local AI is already running on port 11434."
 }
-
-if (-not (Test-LocalPort -Port 11434)) {
+elseif ($ollamaExecutable) {
     $previousModels = $env:OLLAMA_MODELS
-    $env:OLLAMA_MODELS = $ollamaModels
+    if (Test-Path -LiteralPath $ollamaModels) { $env:OLLAMA_MODELS = $ollamaModels }
     Start-SpatialProcess -FilePath $ollamaExecutable -ArgumentList @("serve") -WorkingDirectory (Split-Path -Parent $ollamaExecutable)
     if ($null -eq $previousModels) {
         Remove-Item Env:OLLAMA_MODELS -ErrorAction SilentlyContinue
@@ -63,14 +66,17 @@ if (-not (Test-LocalPort -Port 11434)) {
     else {
         $env:OLLAMA_MODELS = $previousModels
     }
-    Write-Host "Started local AI with models from D:\SpatialMind\models."
+    Write-Host 'Started optional local AI. Install the configured model with ollama pull if needed.'
 }
 else {
-    Write-Host "Local AI is already running on port 11434."
+    Write-Host 'Ollama is not installed. Continuing with scanning and simulation; local chat will be unavailable.'
 }
 
 if (-not (Test-LocalPort -Port 8000)) {
     $pythonExecutable = Join-Path $backendRoot ".venv\Scripts\python.exe"
+    if (-not (Test-Path -LiteralPath $pythonExecutable)) {
+        throw 'Create backend/.venv and install backend/requirements-materials.txt first; see README.md.'
+    }
     $backendArguments = @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000")
     $environmentFile = Join-Path $backendRoot ".env"
     if (Test-Path -LiteralPath $environmentFile) { $backendArguments += @("--env-file", $environmentFile) }

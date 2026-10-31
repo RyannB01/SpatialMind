@@ -1,56 +1,52 @@
-# SpatialMind architecture
+# Architecture
+
+SpatialMind separates captured evidence, fitted structure, semantic predictions and scenario assumptions. The same saved geometry and provenance travel through inspection, export and simulation.
+
+## Pipeline
 
 ```text
-Phone RGB capture / recorded registered RGB-D package
-  → bounded PC FastAPI upload and durable task registry
-  → COLMAP calibrated cameras + depth fusion + Poisson mesh
-    OR observed RGB-D grids with externally tracked metric poses
-  → calibrated recorded-view texture atlas (uncovered faces retain observed colors)
-  → pinned learned material segmentation on calibrated pixels
-  → first-hit visibility rays and multi-view confidence voting
-  → semantic mesh artifacts, unknown faces retained
-  → optional instance-mask projection, supported planar junctions and camera turns
-  → optional separately labeled, editable video-reviewed room proxy for reference scenarios
-  → measured-reference scale and explicit scenario assumptions
-  → reduced surface solver OR explicit metric tetrahedral domain + linear solid FEM
-    OR named proxy objects + Rapier compound colliders and rigid-body hazard forces
-  → cached fields and histories, material viewer and time playback
-  → geometry/semantic bundle and static Gazebo SDF
+Phone video / registered RGB-D package
+  -> local FastAPI upload and durable task registry
+  -> frame selection, camera registration and observed geometry
+  -> visible material segmentation and object instance projection
+  -> multi-view fusion, geometric refinement and defined room assemblies
+  -> browser inspection, measured-reference calibration and versioning
+  -> earthquake / component-fire / flood reference computation
+  -> geometry, labels and Gazebo export
+  -> recorded hazard replay, then restored aftermath collisions
+  -> live robot navigation, package pickup and return
 ```
 
-Next.js same-origin routes proxy to a private PC FastAPI service. Large images,
-meshes, masks and simulation fields remain local files. SQLite/WAL stores jobs,
-projects, roles, account sessions and version metadata. Heavy reconstruction,
-inference and simulation share one bounded worker to avoid competing for memory.
-Materials and simulation artifacts carry their geometry, checkpoint and parameters.
+## Application services
 
-Existing YOLO image-space detection and Ollama/Qwen chat remain separate from
-material segmentation. The newer YOLO11s-seg path projects instance masks onto
-visible surfaces and merges only through shared mesh support; its bounds are
-partial observations. Camera-up resolves the display vertical sign. Planar
-junctions are not automatically classified as structural walls or room counts.
+Next.js proxies same-origin API requests to FastAPI. SQLite/WAL stores projects, tasks, versions and access metadata. Videos, masks, meshes, model checkpoints and simulation histories are local files. Heavy reconstruction, inference and physics jobs share a bounded worker to limit resource contention.
 
-For the reviewed WhatsApp room clip, a separate CAD-like proxy can supply closed
-components and regular surfaces for exploratory scenarios. Its dimensions,
-relative placement and surface materials are editable assumptions, not a repaired
-photogrammetric measurement. The original scan and separate point regions remain
-available. Cutaway walls are hidden only in the viewer, and geometry/material/entity
-identities are retained in export and simulation artifacts.
+## Geometry and recognition
 
-The lab requires matching mesh fingerprints and calibrated scale. It never
-maps visible paint/plaster to hidden drywall. The initial physics uses editable
-illustrative priors and a reduced surface network, not validated structural FEM
-or volumetric fire/flood CFD. See [phase acceptance](implementation-phases.md)
-and [RGB-D contract](rgbd-package.md).
+COLMAP provides camera registration and reconstruction for overlapping RGB images. Registered RGB-D inputs provide a separate route using recorded depth and tracked poses; the program does not synthesize missing sensor measurements. See the [RGB-D contract](rgbd-package.md).
 
-An optional [solid domain](solid-domain.md) supports genuine linear tetrahedral
-elasticity, Newmark dynamics, thermal conduction/expansion and integrated static
-water pressure. Domains are explicitly imported or generated from assigned proxy
-wall/floor boxes, with immutable geometry and scale identities. This does not infer
-hidden structure or validate building materials/joints. Full field histories remain
-separate from surface-network caches; no fracture, collapse or CFD is implemented.
+SegFormer predicts visible materials. YOLO segmentation predicts object instances. Calibrated projection and visibility tests associate those predictions with observed surfaces. Multi-view fusion retains uncertainty; surface finishes do not establish hidden wall construction.
 
-Material fire in object mode uses current part labels, a reduced two-capacity heat
-model, finite fuel and thermal damage coupled to reference assembly release and
-plastic collider compression. Fixed surfaces also heat. See material-fire.md for
-priors, energy accounting and limits; the qualitative smoke layer is not CFD.
+Automatic structure fitting uses available geometry, outlines, dimensions and surface relationships. Estimated categories fill otherwise unclassified objects without replacing established identities. Reviewed reference proxies remain separately identified and are not presented as recovered measurements.
+
+Recorded-view textures can be retained as evidence, while defined structures use neutral geometry for inspection and scenarios. Original observations and fitted representations have distinct roles and provenance.
+
+## Scenario computation
+
+The rigid-object path uses Rapier compound colliders, contact friction, gravity and reference hazard forces. Component material labels and explicit scenario priors guide heating, fuel consumption, softening, buoyancy and failure. [Object behavior](object-behavior.md), [material fire](material-fire.md) and [wall cracking](wall-cracking.md) describe the assumptions.
+
+The reduced surface solver and optional [tetrahedral solid solver](solid-domain.md) produce separate field histories. The solid solver supports linear elasticity, Newmark dynamics, thermal conduction/expansion and hydrostatic loads. It does not infer hidden structure, solve fracture or provide building-safety validation.
+
+## Gazebo integration
+
+Mission builders consume a full structured export or a saved model folder. Geometry is converted to Gazebo coordinates, collision assets are generated, and horizontal scaling is applied only when requested. Both intact and damaged environments retain source provenance.
+
+The event stage replays recorded hazard poses with the robot parked. Afterwards, damaged collision geometry is restored. The live robot controller builds a clearance map from known geometry, plans with eight-neighbour A*, follows waypoints using simulator pose feedback, and confirms pickup, return and package release. Loaded return planning accounts for the carrying envelope.
+
+This architecture separates hazard replay from robot navigation. It does not implement native Gazebo fire/fluid physics, onboard SLAM or robot survivability during falling debris.
+
+## Configuration and data boundaries
+
+The backend reads `backend/.env`; the website reads `frontend/.env.local`. Safe examples are versioned, while credentials and machine-specific paths remain local. The capture gateway exposes a restricted, expiring upload flow rather than the desktop library. Temporary HTTPS tunnelling is optional, and its provider carries the uploaded video to the PC.
+
+See [implementation status](implementation-phases.md) for verification boundaries and remaining limitations.

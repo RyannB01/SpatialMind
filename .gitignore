@@ -52,7 +52,7 @@ backend/state/
 Ultralytics/
 backend/Ultralytics/
 
-# Generated submissions, mission assets and artifact-authoring scratch data
+# Generated outputs, mission assets and artifact-authoring scratch data
 output/
 exports/
 .chart-data-*/
@@ -63,3 +63,17 @@ exports/
 *.key
 *.p12
 *.pfx
+
+# Local academic document authoring; these are not application source
+/scripts/build-cv-presentation.mjs
+/scripts/build-cv-submission.py
+/scripts/build-individual-skill-reports.py
+/scripts/build-ir-ia3-presentation.mjs
+/scripts/build-ir-ia3-reports.py
+/scripts/build-ir-submission.py
+/scripts/capture-ir-gazebo.py
+/scripts/merge-cv-submission.py
+/scripts/package-ir-project.py
+/scripts/revise-cv-submission.py
+/scripts/revise-skill-reports.py
+/docs/report-assets/

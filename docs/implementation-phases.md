@@ -1,8 +1,6 @@
-# Architecture implementation and acceptance
+# Implementation status and verification
 
-This checkout imports upstream revision 457dd682101952cba1375a3b379bedfc51fbd176.
-The prior local prototype is preserved under `.local-backups/prototype-20261012`.
-The target is the supplied CV-material-labeled 3D disaster simulation diagram.
+This document records implemented capabilities, verification evidence and remaining limitations for reconstruction, semantic modelling, hazard scenarios and robotics.
 
 | Phase | Deliverable | Acceptance evidence |
 | --- | --- | --- |
@@ -41,7 +39,7 @@ The target is the supplied CV-material-labeled 3D disaster simulation diagram.
 - Real scan: 26,303 / 71,001 faces labeled from four calibrated views (37.05%
   coverage, not measured classification accuracy).
 - Real recorded-view texture: 86.89% of those 71,001 faces received camera RGB
-  texture in a 4096 × 4096 atlas. Uncovered faces retain observed vertex colors.
+  texture in a 4096 Ã— 4096 atlas. Uncovered faces retain observed vertex colors.
 - Bounded-memory CPU BVH queries reproduce the prior exact source-camera map
   for every face across all four real views (zero mismatches). A warm run took
   3.77 seconds for view selection; this is not the entire reconstruction time.
