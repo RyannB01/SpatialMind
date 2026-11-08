@@ -1,10 +1,59 @@
 # SpatialMind
 
-**Turn room recordings into inspectable 3D environments and explore how those environments respond to disasters.**
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-tested%20with%203.14-3776AB.svg)](#quickstart)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933.svg)](#quickstart)
+[![Platform](https://img.shields.io/badge/Desktop-Windows%20%2B%20WSL2-0078D4.svg)](#quickstart)
 
-SpatialMind combines computer vision, geometric reconstruction, material and object recognition, interactive hazard scenarios, and Gazebo robot missions. Capture happens on a phone; processing and the full 3D workspace run on a local PC.
+**Record a room. Inspect its 3D structure. Explore disasters. Send a robot through the aftermath.**
 
-The project is an exploratory digital-twin and robotics platform. Estimated geometry and reference physical properties remain distinguishable from observed evidence.
+SpatialMind connects phone capture, computer vision and robotics in one local workflow. A PC reconstructs observed geometry, fits defined room structures and assigns object and material labels. The browser explores fire, flood and earthquake reference scenarios; Gazebo adds obstacle-aware navigation and package retrieval.
+
+## See it in action
+
+[![SpatialMind preview: phone capture, defined structure, fire, flood, earthquake and Gazebo package retrieval](docs/media/spatialmind-demo.gif)](docs/media/spatialmind-demo.mp4)
+
+**[Watch the 39-second silent demo](docs/media/spatialmind-demo.mp4)** · [Setup](#quickstart) · [User guide](HOW_TO_USE_SPATIALMIND.txt) · [Architecture](docs/architecture.md)
+
+The edited demo uses recorded application output: the phone capture page, a saved hostel structure, archived SpatialMind disaster examples, and a Gazebo rescue mission. The archived disaster examples and hostel mission are different saved rooms, not one continuous scan-to-robot run. The hostel structure is a reviewed video-derived approximation with reference dimensions.
+
+This is an exploratory digital-twin and robotics project. Hazard results are illustrative, not building-safety predictions. Observations, fitted geometry, estimated identities and physical assumptions keep separate provenance.
+
+## Recorded results
+
+| Check | Recorded result | What it establishes |
+| --- | --- | --- |
+| Material projection on a real scan | **26,303 / 71,001 faces (37.05%)** labeled from four calibrated views | Coverage of the reconstructed surface; not measured classification accuracy |
+| Recorded-view texture projection | **86.89%** face coverage in a **4096 × 4096** atlas | How much geometry received source-camera RGB; not geometric reconstruction accuracy |
+
+These are individual recorded runs, not general performance guarantees. See [verification evidence and remaining limits](docs/implementation-phases.md#current-evidence). Automated checks cover geometry, provenance, numerical reference behavior, API workflows and robot planning; commands to run them are [below](#development-and-verification).
+
+## Quickstart
+
+**Windows + PowerShell · Python 3.14 · Node.js 22+** is the exercised desktop environment. Gazebo additionally needs WSL2 Ubuntu 24.04 and WSLg. Dense COLMAP reconstruction needs compatible NVIDIA/CUDA tools; CPU-only setup does not provide equivalent dense reconstruction.
+
+```powershell
+git clone https://github.com/RyannB01/SpatialMind.git
+cd SpatialMind
+python -m venv backend/.venv
+.\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements-materials.txt
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.local.example frontend/.env.local
+cd frontend
+npm.cmd ci
+npm.cmd run build
+cd ..
+```
+
+Complete the [COLMAP and model-weight setup](#2-install-reconstruction-tools-and-model-weights) before processing a recording, then start the application:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start-local.ps1
+```
+
+Open [SpatialMind](http://localhost:3000), the [model library](http://localhost:3000/library), or the [API documentation](http://localhost:8000/docs). Gazebo and Ollama are optional for the website.
+
+**Trying it without a room recording?** Watch the bundled demo first. Private scans and prepared missions are not bundled; a working model requires your own recording or a supported imported scan. The demo media does not populate the model library.
 
 ## What it does
 
@@ -50,26 +99,13 @@ See [architecture](docs/architecture.md) and [implementation status](docs/implem
 | Optional chat | Ollama |
 | Phone connectivity | Capture-only gateway and optional Cloudflare tunnel |
 
-## Local setup
+## Full setup
 
 The current desktop workflow targets **Windows with PowerShell**. Gazebo runs through **WSL2 Ubuntu 24.04 with WSLg**. The project has been exercised with Python 3.14 and Node.js 22 or newer. Dense COLMAP reconstruction needs a compatible NVIDIA/CUDA installation; a CPU-only installation does not provide equivalent dense reconstruction.
 
 ### 1. Install application dependencies
 
-```powershell
-git clone https://github.com/RyannB01/SpatialMind.git
-cd SpatialMind
-python -m venv backend/.venv
-.\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements-materials.txt
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.local.example frontend/.env.local
-cd frontend
-npm.cmd ci
-npm.cmd run build
-cd ..
-```
-
-Keep credentials in the local environment files. They are ignored by Git; the committed examples contain no secrets. Set `SPATIALMIND_ENABLE_YOLO=1` after installing the object checkpoint.
+Run the application dependency commands in [Quickstart](#quickstart). Keep credentials in the local environment files. They are ignored by Git; the committed examples contain no secrets. Set `SPATIALMIND_ENABLE_YOLO=1` after installing the object checkpoint.
 
 ### 2. Install reconstruction tools and model weights
 
@@ -230,3 +266,15 @@ Local environment files, uploaded videos, generated models, exported missions, w
 - [Material fire model](docs/material-fire.md)
 - [Wall cracking](docs/wall-cracking.md)
 - [Solid domain format and solver](docs/solid-domain.md)
+
+## Contributing
+
+Issues and pull requests are welcome. For a reconstruction or simulation issue, include the affected stage, software and hardware versions, capture conditions, expected behavior and relevant logs. Share a minimal reproducible example when possible; remove credentials and private room data before uploading attachments.
+
+Run the relevant [verification commands](#development-and-verification) for code changes and update this README when capabilities, setup or limitations change.
+
+## License
+
+SpatialMind's original project code is available under the [MIT License](LICENSE), copyright © 2026 Ryann Binoy.
+
+Third-party libraries, tools, model weights and datasets retain their own licenses. In particular, check Ultralytics' license and the SegFormer checkpoint's upstream terms before reuse or redistribution; the project MIT license does not relicense those components. Uploaded scans and generated room data are not supplied by this repository. Demo media is provided to illustrate the project and does not grant rights to the underlying private scan data.

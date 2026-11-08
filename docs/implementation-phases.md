@@ -63,7 +63,7 @@ subject to the gates below; they are not claimed complete by the MVP.
 - The pinned DMS model recognizes wood/glass/concrete/metal and paint/plaster, but **does not distinguish drywall**. Paint/plaster is kept separate. Five-class drywall training needs representative labeled images and masks; only a held-out evaluation can establish its performance.
 - Web camera capture provides RGB. Real phone depth and device poses require a recorded ARKit/ARCore/Record3D-style package; no native mobile depth SDK has been fabricated.
 - Reference calibration establishes a user-supplied scale, not measurement accuracy. Thickness, supports and material properties are explicit scenario assumptions.
-- Robot and engine exports package real geometry and semantic labels; importing them into Unity/Gazebo/Unreal remains subject to those engines' importers. Static Gazebo SDF is supplied, not a robot policy or dynamics controller.
+- Robot and engine exports package geometry and semantic labels; compatibility remains subject to each engine's importer. The Gazebo mission tooling adds a wheeled robot, known-geometry A* navigation and package retrieval. Hazard motion is recorded replay with the robot parked, followed by live collision-aware aftermath navigation; this is not onboard SLAM or a test of robot survival during collapse.
 - The first implementation targets this single PC and its 4 GB GPU. Distributed workers are a later deployment stage, not claimed complete.
 
 ## Model provenance
